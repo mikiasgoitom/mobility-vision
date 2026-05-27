@@ -1,0 +1,131 @@
+version: "3.8"
+
+networks:
+  mobility_net:
+    driver: bridge
+
+services:
+  postgres-service:
+    image: postgis/postgis:15-3.3
+    container_name: postgres-service
+    restart: unless-stopped
+    networks:
+      - mobility_net
+    environment:
+      - POSTGRES_DB=${POSTGRES_DB}
+      - POSTGRES_USER=${POSTGRES_USER}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./db:/docker-entrypoint-initdb.d:rw
+      - ./data:/var/lib/urban_mobility_data:rw
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB} || exit 1",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          memory: 2g
+
+  ingestion-service:
+    build:
+      context: ./ingestion-service
+      dockerfile: Dockerfile
+    image: urban-mobility/ingestion:latest
+    container_name: ingestion-service
+    command: ["python", "main.py"]
+    depends_on:
+      postgres-service:
+        condition: service_healthy
+    networks:
+      - mobility_net
+    volumes:
+      - ./data:/app/data:rw
+      - ./db:/app/db:ro
+    environment:
+      - DATABASE_URL=${DATABASE_URL}
+    restart: on-failure
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+
+  analytics-service:
+    build:
+      context: ./analytics-service
+      dockerfile: Dockerfile
+    image: urban-mobility/analytics:latest
+    container_name: analytics-service
+    command: ["python", "main.py"]
+    depends_on:
+      postgres-service:
+        condition: service_healthy
+    networks:
+      - mobility_net
+    volumes:
+      - ./data:/app/data:rw
+    environment:
+      - DATABASE_URL=${DATABASE_URL}
+      - SPARK_DRIVER_MEMORY=${SPARK_DRIVER_MEMORY}
+      - SPARK_EXECUTOR_MEMORY=${SPARK_EXECUTOR_MEMORY}
+    restart: on-failure
+    deploy:
+      resources:
+        limits:
+          memory: 2g
+
+  api-service:
+    build:
+      context: ./api-service
+      dockerfile: Dockerfile
+    image: urban-mobility/api:latest
+    container_name: api-service
+    command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+    depends_on:
+      postgres-service:
+        condition: service_healthy
+    networks:
+      - mobility_net
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./db:/app/db:ro
+    environment:
+      - DATABASE_URL=${DATABASE_URL}
+      - API_HOST=${API_HOST}
+      - API_PORT=${API_PORT}
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+
+  frontend-service:
+    build:
+      context: ./frontend-service
+      dockerfile: Dockerfile
+    image: urban-mobility/frontend:latest
+    container_name: frontend-service
+    networks:
+      - mobility_net
+    ports:
+      - "3000:3000"
+    environment:
+      - VITE_API_BASE_URL=${VITE_API_BASE_URL}
+      - VITE_WS_URL=${VITE_WS_URL}
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+
+# Notes:
+# - The postgres image will run initialization scripts from ./db
+# - Data is mounted into containers from ./data to allow local file ingestion

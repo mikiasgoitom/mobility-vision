@@ -1,0 +1,3 @@
+trip_id,vendor_id,pickup_datetime,dropoff_datetime,passenger_count,trip_distance,pickup_location_id,dropoff_location_id,fare_amount,tip_amount,tolls_amount,total_amount,payment_type,duration_minutes,speed_mph,hour_of_day,day_of_week,is_weekend,loaded_at
+1,1,2024-01-01 08:00:00+00:00,2024-01-01 08:15:00+00:00,1,3.20,138,237,10.50,2.00,0.00,12.50,1,15.00,12.80,8,1,,2026-05-27 08:15:49.798128+00:00
+2,2,2024-01-01 09:30:00+00:00,2024-01-01 09:55:00+00:00,2,6.00,161,42,18.00,3.50,0.00,21.50,1,25.00,14.40,9,1,,2026-05-27 08:15:49.798128+00:00
