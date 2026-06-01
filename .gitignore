@@ -1,14 +1,25 @@
 .env
-requirements.txt
-__pycache__/
+**/__pycache__/
 venv/
+.venv/
 
 *.pyc
 *.pyo
 *.pyd
+*.tsbuildinfo
 
 # Distribution / packaging
 .Python
 
 # node modules
 node_modules/
+
+# Generated / build artifacts
+frontend-service/dist/
+frontend-service/vite.config.d.ts
+data/silver/
+data/gold/
+
+# Log files
+*.log
+

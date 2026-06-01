@@ -1,12 +1,23 @@
 import { useEffect, useMemo, useState } from "react";
 
-import { fetchOverview, fetchRecentTrips } from "./api";
-import type { Overview, Trip, WsSnapshot } from "./types";
+import {
+  fetchAnomalies,
+  fetchCongestionIndex,
+  fetchDailyTrends,
+  fetchHourlyPatterns,
+  fetchOverview,
+  fetchRecentTrips,
+} from "./api";
+import type { AnomalyRecord, CongestionIndex, DailyTrend, HourlyPattern, Overview, Trip, WsSnapshot } from "./types";
 import MetricCard from "./components/MetricCard";
 import RevenueChart from "./components/RevenueChart";
 import TripsTable from "./components/TripsTable";
 import ZoneMap from "./components/ZoneMap";
 import LiveTicker from "./components/LiveTicker";
+import HourlyPatternsChart from "./components/HourlyPatternsChart";
+import DailyTrendsChart from "./components/DailyTrendsChart";
+import CongestionPanel from "./components/CongestionPanel";
+import AnomalyTable from "./components/AnomalyTable";
 
 const WS_URL = import.meta.env.VITE_WS_URL ?? "ws://localhost:8000/api/live/ws";
 
@@ -22,7 +33,6 @@ function useLiveFeed() {
       try {
         setSnapshot(JSON.parse(event.data) as WsSnapshot);
       } catch {
-        // Ignore malformed frames from development restarts.
       }
     };
     return () => socket.close();
@@ -34,6 +44,10 @@ function useLiveFeed() {
 export default function App() {
   const [overview, setOverview] = useState<Overview | null>(null);
   const [trips, setTrips] = useState<Trip[]>([]);
+  const [hourlyPatterns, setHourlyPatterns] = useState<HourlyPattern[]>([]);
+  const [dailyTrends, setDailyTrends] = useState<DailyTrend[]>([]);
+  const [congestion, setCongestion] = useState<CongestionIndex[]>([]);
+  const [anomalies, setAnomalies] = useState<AnomalyRecord[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -45,36 +59,37 @@ export default function App() {
     async function load() {
       try {
         setLoading(true);
-        const [overviewData, tripData] = await Promise.all([
-          fetchOverview(),
-          fetchRecentTrips(20),
-        ]);
-        if (!mounted) {
-          return;
-        }
+        const [overviewData, tripData, hourlyData, dailyData, congestionData, anomalyData] =
+          await Promise.all([
+            fetchOverview(),
+            fetchRecentTrips(20),
+            fetchHourlyPatterns(),
+            fetchDailyTrends(),
+            fetchCongestionIndex(),
+            fetchAnomalies(),
+          ]);
+        if (!mounted) return;
         setOverview(overviewData);
         setTrips(tripData);
+        setHourlyPatterns(hourlyData);
+        setDailyTrends(dailyData);
+        setCongestion(congestionData);
+        setAnomalies(anomalyData);
         setError(null);
       } catch (loadError) {
-        if (!mounted) {
-          return;
-        }
+        if (!mounted) return;
         setError(
           loadError instanceof Error
             ? loadError.message
             : "Failed to load dashboard data.",
         );
       } finally {
-        if (mounted) {
-          setLoading(false);
-        }
+        if (mounted) setLoading(false);
       }
     }
 
     load();
-    return () => {
-      mounted = false;
-    };
+    return () => { mounted = false; };
   }, []);
 
   const summary = useMemo(
@@ -103,7 +118,7 @@ export default function App() {
             Real-Time Local Insights from NYC Trips
           </h1>
           <p className="mt-3 max-w-3xl text-sm text-ink/75 sm:text-base">
-            This dashboard reads directly from your local API service and
+            This dashboard reads directly from local API service and
             streams live snapshots over websocket.
           </p>
           <div className="mt-4">
@@ -139,6 +154,16 @@ export default function App() {
         <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <RevenueChart trips={trips} />
           <ZoneMap trips={trips} />
+        </section>
+
+        <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <HourlyPatternsChart data={hourlyPatterns} />
+          <DailyTrendsChart data={dailyTrends} />
+        </section>
+
+        <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <CongestionPanel data={congestion} />
+          <AnomalyTable data={anomalies} />
         </section>
 
         <TripsTable trips={trips} />

@@ -37,9 +37,14 @@ CREATE TABLE trips (
     hour_of_day SMALLINT,
     day_of_week SMALLINT,
     is_weekend BOOLEAN,
+    trip_hash VARCHAR(32) NOT NULL,
     loaded_at TIMESTAMPTZ DEFAULT NOW(),
     PRIMARY KEY (trip_id, pickup_datetime)
 ) PARTITION BY RANGE (pickup_datetime);
+
+-- Unique constraint on (trip_hash, pickup_datetime) for idempotent re-ingestion
+-- pickup_datetime is required because PG requires partition key in unique indexes
+CREATE UNIQUE INDEX IF NOT EXISTS idx_trips_trip_hash ON trips (trip_hash, pickup_datetime);
 
 -- Create an initial partition for January 2024
 CREATE TABLE IF NOT EXISTS trips_2024_01 PARTITION OF trips
@@ -60,7 +65,8 @@ CREATE TABLE IF NOT EXISTS temporal_hourly_patterns (
     avg_fare NUMERIC,
     avg_duration NUMERIC,
     avg_distance NUMERIC,
-    computed_at TIMESTAMPTZ DEFAULT NOW()
+    computed_at TIMESTAMPTZ DEFAULT NOW(),
+    PRIMARY KEY (hour_of_day, day_of_week)
 );
 
 CREATE TABLE IF NOT EXISTS temporal_daily_trends (
@@ -80,10 +86,9 @@ CREATE TABLE IF NOT EXISTS congestion_index (
     avg_speed_mph NUMERIC,
     congestion_score NUMERIC,
     trip_volume INTEGER,
-    computed_at TIMESTAMPTZ DEFAULT NOW()
+    computed_at TIMESTAMPTZ DEFAULT NOW(),
+    PRIMARY KEY (zone_id, hour_of_day, day_of_week)
 );
-
-CREATE INDEX IF NOT EXISTS idx_congestion_zone_hour ON congestion_index(zone_id, hour_of_day);
 
 CREATE TABLE IF NOT EXISTS od_matrix (
     origin_zone_id INTEGER,
@@ -92,7 +97,8 @@ CREATE TABLE IF NOT EXISTS od_matrix (
     avg_fare NUMERIC,
     avg_duration NUMERIC,
     hour_bucket SMALLINT,
-    computed_at TIMESTAMPTZ DEFAULT NOW()
+    computed_at TIMESTAMPTZ DEFAULT NOW(),
+    PRIMARY KEY (origin_zone_id, destination_zone_id, hour_bucket)
 );
 
 CREATE TABLE IF NOT EXISTS zone_clusters (
@@ -101,7 +107,8 @@ CREATE TABLE IF NOT EXISTS zone_clusters (
     cluster_label VARCHAR(50),
     avg_daily_pickups NUMERIC,
     avg_daily_dropoffs NUMERIC,
-    computed_at TIMESTAMPTZ DEFAULT NOW()
+    computed_at TIMESTAMPTZ DEFAULT NOW(),
+    PRIMARY KEY (zone_id, cluster_id)
 );
 
 CREATE TABLE IF NOT EXISTS demand_forecast (
@@ -131,3 +138,5 @@ CREATE TABLE IF NOT EXISTS anomalies (
 -- Grants for the local Docker user account
 GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO mobility_user;
 GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO mobility_user;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL PRIVILEGES ON TABLES TO mobility_user;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL PRIVILEGES ON SEQUENCES TO mobility_user;
