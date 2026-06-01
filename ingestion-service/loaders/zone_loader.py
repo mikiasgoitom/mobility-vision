@@ -74,7 +74,7 @@ def load_zones(raw_dir: str, db_config: Dict[str, str], skip_existing: bool = Fa
 
                 if geom_wkb:
                     cur.execute(
-                        "INSERT INTO taxi_zones (zone_id, zone_name, borough, service_zone, geom) VALUES (%s,%s,%s,%s, ST_GeomFromWKB(%s,4326)) "
+                        "INSERT INTO taxi_zones (zone_id, zone_name, borough, service_zone, geom) VALUES (%s,%s,%s,%s, ST_Multi(ST_GeomFromWKB(%s,4326))) "
                         "ON CONFLICT (zone_id) DO UPDATE SET zone_name = EXCLUDED.zone_name, borough = EXCLUDED.borough, service_zone = EXCLUDED.service_zone, geom = EXCLUDED.geom",
                         (zone_id, zone_name, borough, service, psycopg2.Binary(geom_wkb)),
                     )

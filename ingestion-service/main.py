@@ -51,7 +51,7 @@ def main() -> int:
 
         if not args.zones_only:
             logging.info("Loading parquet trip files...")
-            stats = parquet_loader.load_parquet_files(raw_dir, db_config, chunk_size=10000)
+            stats = parquet_loader.load_parquet_files(raw_dir, db_config, chunk_size=2000)
             logging.info("Parquet load stats: %s", stats)
 
     except Exception:

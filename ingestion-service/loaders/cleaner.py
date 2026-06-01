@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-import math
 from typing import Dict
 
 import pandas as pd
@@ -9,8 +8,10 @@ import pandas as pd
 logger = logging.getLogger("cleaner")
 
 
-def clean_trips(df: pd.DataFrame) -> Dict[str, int]:
-    """Apply cleaning rules to the trips DataFrame and return stats.
+def clean_trips(df: pd.DataFrame) -> tuple[pd.DataFrame, Dict[str, int]]:
+    """Apply cleaning rules to the trips DataFrame.
+
+    Returns (cleaned_df, stats_dict).
 
     Rules applied (in order):
     - Remove rows where fare_amount <= 0 or total_amount <= 0
@@ -19,9 +20,9 @@ def clean_trips(df: pd.DataFrame) -> Dict[str, int]:
     - Remove rows where duration_minutes > 300
     - Remove rows where speed_mph > 100
     - Remove rows where pickup/dropoff null
-    - Remove rows where passenger_count not in [1,8]
+    - Remove rows where passenger_count not in range [1,8]
 
-    Also compute derived fields: duration_minutes, speed_mph, hour_of_day, day_of_week, is_weekend
+    Also computes derived fields: duration_minutes, speed_mph, hour_of_day, day_of_week, is_weekend
     """
     before = len(df)
 
@@ -43,13 +44,15 @@ def clean_trips(df: pd.DataFrame) -> Dict[str, int]:
     df = df[df["duration_minutes"] > 0]
     df = df[df["duration_minutes"] <= 300]
 
-    # speed_mph guard: if duration is 0 or nan, set to NaN and remove later
-    df["speed_mph"] = df.apply(lambda r: (r["trip_distance"] / r["duration_minutes"] * 60.0)
-                                if (r["duration_minutes"] and not math.isclose(r["duration_minutes"], 0.0)) else float("nan"), axis=1)
+    # speed_mph: guard against zero duration
+    df["speed_mph"] = df.apply(
+        lambda r: (r["trip_distance"] / r["duration_minutes"] * 60.0)
+        if (r["duration_minutes"] and r["duration_minutes"] > 0) else float("nan"), axis=1
+    )
 
     df = df[df["speed_mph"].fillna(0) <= 100]
 
-    # Passenger count rule
+    # Passenger count rule: allow 1-8 inclusive
     df = df[df["passenger_count"].between(1, 8, inclusive="both")]
 
     # Pickup before dropoff
@@ -65,7 +68,7 @@ def clean_trips(df: pd.DataFrame) -> Dict[str, int]:
 
     logger.info("Cleaned trips: before=%d, after=%d, rejected=%d", before, after, rejected)
 
-    return {
+    return df, {
         "before": before,
         "after": after,
         "rejected": rejected,

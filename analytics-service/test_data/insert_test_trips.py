@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import datetime
+import hashlib
 import logging
 import os
 import psycopg2
@@ -19,6 +20,10 @@ def _connect(db_config: dict):
 
 
 def insert_sample_trips(db_config: dict) -> None:
+    def _trip_hash(vendor_id, pickup, dropoff, pickup_loc, dropoff_loc, total):
+        raw = f"{vendor_id}|{pickup}|{dropoff}|{pickup_loc}|{dropoff_loc}|{total}"
+        return hashlib.md5(raw.encode()).hexdigest()
+
     sample = [
         {
             "vendor_id": 1,
@@ -37,6 +42,7 @@ def insert_sample_trips(db_config: dict) -> None:
             "speed_mph": 12.8,
             "hour_of_day": 8,
             "day_of_week": 1,
+            "is_weekend": False,
         },
         {
             "vendor_id": 2,
@@ -55,6 +61,7 @@ def insert_sample_trips(db_config: dict) -> None:
             "speed_mph": 14.4,
             "hour_of_day": 9,
             "day_of_week": 1,
+            "is_weekend": False,
         },
     ]
 
@@ -62,8 +69,12 @@ def insert_sample_trips(db_config: dict) -> None:
     try:
         with conn.cursor() as cur:
             for r in sample:
+                th = _trip_hash(
+                    r["vendor_id"], r["pickup_datetime"], r["dropoff_datetime"],
+                    r["pickup_location_id"], r["dropoff_location_id"], r["total_amount"],
+                )
                 cur.execute(
-                    "INSERT INTO trips (vendor_id, pickup_datetime, dropoff_datetime, passenger_count, trip_distance, pickup_location_id, dropoff_location_id, fare_amount, tip_amount, tolls_amount, total_amount, payment_type, duration_minutes, speed_mph, hour_of_day, day_of_week) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING",
+                    "INSERT INTO trips (vendor_id, pickup_datetime, dropoff_datetime, passenger_count, trip_distance, pickup_location_id, dropoff_location_id, fare_amount, tip_amount, tolls_amount, total_amount, payment_type, duration_minutes, speed_mph, hour_of_day, day_of_week, is_weekend, trip_hash) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (trip_hash, pickup_datetime) DO NOTHING",
                     (
                         r["vendor_id"],
                         r["pickup_datetime"],
@@ -81,6 +92,8 @@ def insert_sample_trips(db_config: dict) -> None:
                         r["speed_mph"],
                         r["hour_of_day"],
                         r["day_of_week"],
+                        r["is_weekend"],
+                        th,
                     ),
                 )
         conn.commit()
