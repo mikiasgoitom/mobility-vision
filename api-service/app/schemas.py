@@ -23,7 +23,7 @@ class MetricSummary(BaseModel):
 
 
 class TripRecord(BaseModel):
-    trip_id: int | None = None
+    trip_id: int
     pickup_datetime: datetime
     dropoff_datetime: datetime
     pickup_location_id: int | None = None
